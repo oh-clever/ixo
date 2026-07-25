@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+
+HERE=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+
+sudo cp "$HERE/bash-completion/ixo" "/usr/share/bash-completion/completions/ixo"

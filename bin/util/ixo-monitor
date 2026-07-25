@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+
+set -e
+
+function cleanup() {
+	# turn cursor on
+	echo -ne "\x1b[?25h"
+	clear
+}
+
+trap cleanup EXIT ERR
+
+# turn cursor off
+echo -ne "\x1b[?25l"
+clear
+
+TIMER_NAMES=""
+MESSAGE_LENGTH=0
+
+while [ 1 ]; do
+	NEW_TIMER_NAMES="$(ixo -Lr)"
+	DO_CLEAR=
+	if ! [[ "$NEW_TIMER_NAMES" == "$TIMER_NAMES" ]]; then
+		DO_CLEAR=1
+	fi
+	TIMER_NAMES="$NEW_TIMER_NAMES"
+
+	MESSAGE="$(ixo -lr)"
+	NEW_MESSAGE_LENGTH="${#MESSAGE}"
+	if [ $MESSAGE_LENGTH -gt $NEW_MESSAGE_LENGTH ]; then
+		DO_CLEAR=1
+	fi
+	MESSAGE_LENGTH="$NEW_MESSAGE_LENGTH"
+
+	# list of timers has changed
+	if [ $DO_CLEAR ]; then
+		clear
+	fi
+
+	echo "$MESSAGE"
+
+	# clear everything after cursor
+	echo -ne "\x1b[0J"
+	sleep 1s
+
+	# move cursor to 0,0
+	echo -ne "\x1b[0;0H"
+done
+
+exit 0

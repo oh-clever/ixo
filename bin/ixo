@@ -1,0 +1,677 @@
+#!/usr/bin/env bash
+
+# Start, stop, and view timers.
+# Copyright (C) 2026  OC (oc@oh-clever.com)
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+set -e
+
+PROGRAM="ixo"
+
+BASEDIR="$HOME/.local/share/ixo"
+
+function c_validate() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_validate: requires <NAME>"
+		return 2
+	fi
+
+	if ! [ -d "$BASEDIR" ]; then
+		mkdir -p "$BASEDIR"
+	fi
+
+	REAL_BASEDIR="$(realpath "$BASEDIR")"
+	NAME_PATH="$REAL_BASEDIR/$1"
+
+	if ! [ -d "$NAME_PATH" ]; then
+		mkdir -p "$NAME_PATH"
+	fi
+
+	REAL_NAME_PATH="$(realpath "$NAME_PATH")"
+
+	if ! [[ "$REAL_NAME_PATH" == "$REAL_BASEDIR"* ]]; then
+		>&2 echo "$PROGRAM: c_validate: '$NAME' is an invalid name"
+		return 2
+	fi
+
+	return 0
+}
+
+function c_duration_file_path() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_duration_file_path: requires <NAME>"
+		return 2
+	fi
+
+	c_validate "$1"
+
+	echo "$BASEDIR/$1/duration"
+
+	return 0
+}
+
+function c_start_file_path() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_start_file_path: requires <NAME>"
+		return 2
+	fi
+
+	c_validate "$1"
+
+	echo "$BASEDIR/$1/start"
+
+	return 0
+}
+
+function c_is_timer() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_is_timer: requires <NAME>"
+		return 2
+	fi
+
+	DURATION_FILE="$(c_duration_file_path "$1")"
+	if ! [ -f "$DURATION_FILE" ]; then
+		return 1
+	fi
+
+	return 0
+}
+
+function c_epoch_ns() {
+	date +%s%N
+}
+
+function c_get_current_duration() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_get_current_duration: requires <NAME>"
+		return 2
+	elif [ -z "$2" ]; then
+		>&2 echo "$PROGRAM: c_get_current_duration: requires <EPOCHNS>"
+		return 2
+	fi
+
+	c_is_timer "$1"
+
+	START_FILE_PATH="$(c_start_file_path "$1")"
+	DURATION="$(cat "$(c_duration_file_path "$1")")"
+	if [ -f "$START_FILE_PATH" ] && [ -z "$3" ]; then
+		START="$(cat "$(c_start_file_path "$1")")"
+
+		FROM_START="$(("$2" - "$START"))"
+		ACT_DURATION="$(("$DURATION" + "$FROM_START"))"
+
+		echo "$ACT_DURATION"
+	elif [ -z "$3" ]; then
+		echo "$DURATION"
+	else
+		echo "0"
+	fi
+
+	return 0
+}
+
+function c_format_ns() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_format_ns: requires <DURATIONNS>"
+		return 2
+	fi
+
+	ABS_NANOS="$1"
+	NANOS="$(("$ABS_NANOS" % 1000000000))"
+	ABS_SECONDS="$(("$ABS_NANOS" / 1000000000))"
+	SECONDS="$(("$ABS_SECONDS" % 60))"
+	ABS_MINUTES="$(("$ABS_SECONDS" / 60))"
+	MINUTES="$(("$ABS_MINUTES" % 60))"
+	ABS_HOURS="$(("$ABS_MINUTES" / 60))"
+	HOURS="$(("$ABS_HOURS" % 24))"
+	ABS_DAYS="$(("$ABS_HOURS" / 24))"
+
+	FMT_H="$(printf '%02d' "$HOURS")"
+	FMT_M="$(printf '%02d' "$MINUTES")"
+	FMT_S="$(printf '%02d' "$SECONDS")"
+	echo "$ABS_DAYS:$FMT_H:$FMT_M:$FMT_S"
+}
+
+function c_format_current_duration() {
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_format_current_duration: requires <NAME>"
+		return 2
+	fi
+
+	local NAME
+	NAME="$1"
+	shift
+
+	if [ -z "$1" ]; then
+		>&2 echo "$PROGRAM: c_format_current_duration: requires <EPOCHNS>"
+		return 2
+	fi
+
+	local EPOCHNS
+	EPOCHNS="$1"
+	shift
+
+	local JUSTSTARTED
+	if ! [ -z "$1" ]; then
+		JUSTSTARTED=1
+	fi
+
+	echo "$(c_format_ns "$(c_get_current_duration "$NAME" "$EPOCHNS" "$JUSTSTARTED")")"
+}
+
+function c_adjust() {
+	NAME="$1"
+	shift
+
+	if [ -z "$NAME" ]; then
+		>&2 echo "$PROGRAM: c_adjust: <NAME> required"
+		return 2
+	fi
+
+	NOW="$1"
+	shift
+
+	if [ -z "$NOW" ]; then
+		>&2 echo "$PROGRAM: c_adjust: <EPOCHNS> required"
+		return 2
+	fi
+
+	ADJUST="$1"
+	shift
+
+	if [ -z "$ADJUST" ]; then
+		>&2 echo "$PROGRAM: c_adjust: <DURATION> required"
+		return 2
+	fi
+
+	c_validate "$NAME"
+	c_is_timer "$NAME"
+
+	local START
+	local START_FILE_PATH
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	if [ -f "$START_FILE_PATH" ]; then
+		START=1
+		c_stop "$NAME" "$NOW" &>/dev/null
+	fi
+
+	local DURATION_FILE_PATH
+	DURATION_FILE_PATH="$(c_duration_file_path "$NAME")"
+
+	local DURATION
+	DURATION="$(cat "$DURATION_FILE_PATH")"
+
+	PLUS_OR_MINUS=
+	if [ "${ADJUST:0:1}" == "-" ]; then
+		PLUS_OR_MINUS=2
+		ADJUST="${ADJUST:1:${#ADJUST}}"
+	elif [ "${ADJUST:0:1}" == "+" ]; then
+		PLUS_OR_MINUS=1
+		ADJUST="${ADJUST:1:${#ADJUST}}"
+	else
+		PLUS_OR_MINUS=1
+	fi
+
+	while ! [ -z "$ADJUST" ]; do
+		if [ "${ADJUST:0:1}" == 0 ]; then
+			ADJUST="${ADJUST:1:${#ADJUST}}"
+			continue
+		fi
+
+		NUMBER=""
+
+		while [ 1 ]; do
+			case "${ADJUST:0:1}" in
+				0|1|2|3|4|5|6|7|8|9)
+					NUMBER+="${ADJUST:0:1}"
+					ADJUST="${ADJUST:1:${#ADJUST}}"
+					continue
+					;;
+				*)
+					break
+					;;
+			esac
+		done
+
+		if [ -z "$NUMBER" ]; then
+			NUMBER="0"
+		fi
+
+		local NANOS
+
+		case "${ADJUST:0:1}" in
+			d)
+				NANOS=$(( "$NUMBER" * 24 * 60 * 60 * 1000000000 ))
+				;;
+			h)
+				NANOS=$(( "$NUMBER" * 60 * 60 * 1000000000 ))
+				;;
+			m)
+				NANOS=$(( "$NUMBER" * 60 * 1000000000 ))
+				;;
+			s)
+				NANOS=$(( "$NUMBER" * 1000000000 ))
+				;;
+			*)
+				if [ $START ]; then
+					c_start "$NAME" "$NOW" &>/dev/null
+				fi
+
+				>&2 echo "$PROGRAM: c_adjust: ${ADJUST:0:1} is not a valid duration unit"
+				return 2
+				;;
+		esac
+
+		if [ "$PLUS_OR_MINUS" == 1 ]; then
+			DURATION="$(("$DURATION" + "$NANOS"))"
+		else
+			DURATION="$(("$DURATION" - "$NANOS"))"
+
+			if [ $(($DURATION)) -lt 0 ]; then
+				DURATION=0
+			fi
+		fi
+
+		ADJUST="${ADJUST:1:${#ADJUST}}"
+	done
+
+	echo "$DURATION" > "$DURATION_FILE_PATH"
+
+	if [ $START ]; then
+		c_start "$NAME" "$NOW" &>/dev/null
+	fi
+
+	STATUS=
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	if [ -f "$START_FILE_PATH" ]; then
+		STATUS="S"
+	else
+		STATUS="T"
+	fi
+
+	echo "${STATUS}A|$NAME|$(c_format_current_duration "$NAME" "$NOW")"
+}
+
+function c_remove() {
+	NAME="$1"
+	shift
+
+	c_validate "$NAME"
+	c_is_timer "$NAME"
+
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	DURATION_FILE_PATH="$(c_duration_file_path "$NAME")"
+
+	if [ -f "$DURATION_FILE_PATH" ]; then
+		rm "$DURATION_FILE_PATH"
+	fi
+
+	if [ -f "$START_FILE_PATH" ]; then
+		rm "$START_FILE_PATH"
+	fi
+
+	local WAS_DELETED
+	if rmdir "$(dirname "$START_FILE_PATH")" 2>/dev/null; then
+		WAS_DELETED=1
+	else
+		WAS_DELETED=
+	fi
+
+	echo " X|$NAME|"
+}
+
+function c_list_names_only() {
+	local NAME
+	NAME="$1"
+	shift
+
+	#NOW="$1"
+	shift
+
+	if ! c_is_timer "$NAME"; then
+		>&2 echo "$PROGRAM: --list: '$NAME' is not a timer"
+		return 2
+	fi
+
+	echo "$NAME"
+}
+
+function c_list() {
+	NAME="$1"
+	shift
+
+	NOW="$1"
+	shift
+
+	if ! c_is_timer "$NAME"; then
+		>&2 echo "$PROGRAM: --list: '$NAME' is not a timer"
+		return 2
+	fi
+
+	local STATUS
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	if [ -f "$START_FILE_PATH" ]; then
+		STATUS="S"
+	else
+		STATUS="T"
+	fi
+
+	echo "$STATUS |$NAME|$(c_format_current_duration "$NAME" "$NOW")"
+}
+
+function c_start() {
+	NAME="$1"
+	shift
+
+	NOW="$1"
+	shift
+
+	c_validate "$NAME"
+
+	DURATION_FILE_PATH="$(c_duration_file_path "$NAME")"
+	IS_NEW=
+	if ! c_is_timer "$NAME"; then
+		echo "0" > "$DURATION_FILE_PATH"
+		IS_NEW=1
+	fi
+
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	if ! [ -f "$START_FILE_PATH" ]; then
+		echo "$(c_epoch_ns)" > "$START_FILE_PATH"
+		>&2 echo "SS|$NAME|$(c_format_current_duration "$NAME" "$NOW" "$IS_NEW")"
+	else
+		>&2 echo "S |$NAME|$(c_format_current_duration "$NAME" "$NOW")"
+	fi
+}
+
+function c_stop() {
+	NAME="$1"
+	shift
+
+	NOW="$1"
+	shift
+
+	c_validate "$NAME"
+
+	DURATION_FILE_PATH="$(c_duration_file_path "$NAME")"
+	START_FILE_PATH="$(c_start_file_path "$NAME")"
+	if ! c_is_timer "$NAME"; then
+		>&2 echo "$PROGRAM: --stop: '$NAME' is not a timer"
+		return 2
+	elif ! [ -f "$START_FILE_PATH" ]; then
+		>&2 echo "T |$NAME|$(c_format_current_duration "$NAME" "$NOW")"
+		return 0
+	fi
+
+	CURRENT_DURATION="$(c_get_current_duration "$NAME" "$NOW")"
+	echo "$CURRENT_DURATION" > "$DURATION_FILE_PATH"
+	rm "$START_FILE_PATH"
+
+	>&2 echo "TT|$NAME|$(c_format_current_duration "$NAME" "$NOW")"
+}
+
+function c_for_name() {
+	local RECURSIVE
+	RECURSIVE="$1"
+	shift
+
+	local FUNCTION
+	FUNCTION="$1"
+	shift
+
+	local NOW
+	NOW="$1"
+	shift
+
+	local ADJUST
+	ADJUST="$1"
+	shift
+
+	local NAMES
+	NAMES=("$@")
+
+	local NAME
+	for NAME in ${NAMES[@]}; do
+		if [ "$RECURSIVE" == 1 ]; then
+			if c_is_timer "$NAME"; then
+				"$FUNCTION" "$NAME" "$NOW" "$ADJUST"
+			fi
+
+			local DIR
+			for DIR in "$BASEDIR/$NAME"/*; do
+				if ! [ -d "$DIR" ]; then
+					continue
+				fi
+
+				local INNER_NAME
+				INNER_NAME="$NAME/$(basename "$DIR")"
+				c_for_name "$RECURSIVE" "$FUNCTION" "$NOW" "$ADJUST" "$INNER_NAME"
+			done
+		else
+			"$FUNCTION" "$NAME" "$NOW" "$ADJUST"
+		fi
+	done
+}
+
+HERE=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+
+EAT=
+ADJUST=
+LIST=
+LIST_NAMES_ONLY=
+GETPATH=
+RECURSIVE=
+REMOVE=
+REMOVE_FORCE=
+START=
+STOP=
+NAMES=()
+
+# parse arguments
+while [ $# -gt 0 ]; do
+	if [ $EAT ]; then
+		shift
+		continue
+	fi
+
+	case "${1:0:2}" in
+		--)
+			ARG="${1:2}"
+
+			if [ -z "$ARG" ]; then
+				EAT=1
+				shift
+
+				NAMES=("$@")
+
+				continue
+			fi
+
+			case "$ARG" in
+				adjust)
+					shift
+
+					if [ -z "$1" ]; then
+						>&2 echo "$PROGRAM: --adjust: <DURATION> required."
+						exit 2
+					fi
+
+					ADJUST="$1"
+					shift
+					;;
+				get-path)
+					GETPATH=1
+					shift
+					;;
+				license)
+					shift
+					cat "$HERE/../LICENSE.txt"
+					exit 0
+					;;
+				list)
+					LIST=1
+					shift
+					;;
+				list-names-only)
+					LIST_NAMES_ONLY=1
+					LIST=1
+					shift
+					;;
+				recursive)
+					RECURSIVE=1
+					shift
+					;;
+				remove)
+					REMOVE=1
+					shift
+					;;
+				remove-force)
+					REMOVE_FORCE=1
+					shift
+					;;
+				start)
+					START=1
+					shift
+					;;
+				stop)
+					STOP=1
+					shift
+					;;
+				*)
+					>&2 echo "$PROGRAM: unknown argument '--$ARG'"
+					exit 2
+					;;
+			esac
+			;;
+		-*)
+			CLUSTER="${1:1}"
+			IDX=0
+
+			while [ $IDX -lt ${#CLUSTER} ]; do
+				ARG="${CLUSTER:$IDX:1}"
+
+				case "$ARG" in
+					a)
+						IDX=$(( $IDX + 1 ))
+						shift
+
+						if ! [ -z "${CLUSTER:$IDX:1}" ] || [ -z "$1" ]; then
+							>&2 echo "$PROGRAM: -a: <DURATION> required"
+							exit 2
+						fi
+
+						ADJUST="$1"
+						;;
+					l)
+						IDX=$(( $IDX + 1 ))
+
+						LIST=1
+						;;
+					L)
+						IDX=$(( $IDX + 1 ))
+
+						LIST_NAMES_ONLY=1
+						LIST=1
+						;;
+					p)
+						IDX=$(( $IDX + 1 ))
+
+						GETPATH=1
+						;;
+					r)
+						IDX=$(( $IDX + 1 ))
+
+						RECURSIVE=1
+						;;
+					s)
+						IDX=$(( $IDX + 1 ))
+
+						START=1
+						;;
+					t)
+						IDX=$(( $IDX + 1 ))
+
+						STOP=1
+						;;
+					x)
+						IDX=$(( $IDX + 1 ))
+
+						REMOVE=1
+						;;
+					X)
+						IDX=$(( $IDX + 1 ))
+
+						REMOVE_FORCE=1
+						;;
+					*)
+						>&2 echo "$PROGRAM: unknown arugment '-$ARG'"
+						exit 2
+						;;
+				esac
+			done
+
+			shift
+			;;
+		*)
+			EAT=1
+			NAMES=("$@")
+			continue
+			;;
+	esac
+done
+
+if [ $GETPATH ]; then
+	echo "$BASEDIR"
+	exit 0
+fi
+
+NAMECOUNT="${#NAMES[*]}"
+
+if [ "${#NAMES[*]}" == 0 ] && [ "$RECURSIVE" == 1 ]; then
+	for DIR in "$BASEDIR"/*; do
+		if ! [ -d "$DIR" ]; then
+			continue
+		fi
+
+		NAMES+=("$(basename "$DIR")")
+	done
+fi
+
+NOW="$(c_epoch_ns)"
+
+if [ $REMOVE ] && [ $RECURSIVE ] && [ "$NAMECOUNT" == 0 ] && ! [ $REMOVE_FORCE ]; then
+	>&2 echo "$PROGRAM: --remove: Removing all timers recusively requires (-X | --remove-force)"
+	exit 2
+elif [ $REMOVE ]; then
+	c_for_name "$RECURSIVE" c_remove "$NOW" "" "${NAMES[*]}"
+fi
+
+if [ $ADJUST ]; then
+	c_for_name "$RECURSIVE" c_adjust "$NOW" "$ADJUST" "${NAMES[*]}"
+fi
+
+if [ $LIST ]; then
+	if [ $LIST_NAMES_ONLY ]; then
+		c_for_name "$RECURSIVE" c_list_names_only "$NOW" "$ADJUST" "${NAMES[*]}"
+	else
+		c_for_name "$RECURSIVE" c_list "$NOW" "$ADJUST" "${NAMES[*]}"
+	fi
+fi
+
+if [ $START ] && ! [ $STOP ]; then
+	c_for_name "$RECURSIVE" c_start "$NOW" "$ADJUST" "${NAMES[*]}"
+elif [ $STOP ] && ! [ $START ]; then
+	c_for_name "$RECURSIVE" c_stop "$NOW" "$ADJUST" "${NAMES[*]}"
+fi

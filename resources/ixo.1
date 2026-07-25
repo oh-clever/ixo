@@ -1,0 +1,111 @@
+.TH "ixo" "1" "2026-05-14" "1.0.4" "oc@oh-clever.com"
+.SH NAME
+ixo \- start, stop, view, and remove timers.
+.
+.SH SYNOPSIS
+.SY
+.B ixo
+(\c
+.B \-p
+|
+.B \-\-get\-path\c
+)
+.SY
+.B ixo
+.B \-\-license
+.SY
+.B ixo
+[(\c
+.B \-a
+|
+.B \-\-adjust
+)
+.I DURATION\c
+] [(\c
+.B \-l
+|
+.B \-\-list\c
+)] [(\c
+.B \-L
+|
+.B \-\-list-names-only\c
+)] [(\c
+.B \-r
+|
+.B \-\-recursive\c
+)] [(\c
+.B \-s
+|
+.B \-\-start\c
+)] [(\c
+.B \-t
+|
+.B \-\-stop\c
+)] [(\c
+.B \-x
+|
+.B \-\-remove
+)] [(\c
+.B \-X
+|
+.B \-\-remove\-force
+)] [\c
+.I NAME...\c
+]
+.YS
+.SH ARGUMENTS
+.IP \fB\-a\fR\ \fB\-\-adjust\fR
+Adjust timers specified by \fINAME\fR by \fIDURATION\fR.
+.IP \fB\-l\fR\ \fB\-\-list\fR
+List all timers specified by \fINAME\fR. The format used is \fI<STATUS>\fR\fI<ACTION>\fR|\fI<NAME>\fR|\fI<TIME>\fR.
+.IP \fB\-L\fR\ \fB\-\-list\-names\-only\fR
+List all timer names specified by \fINAME\fR.
+.IP \fB\-\-license\fR
+Display the license and exit.
+.IP \fB\-p\fR\ \fB\-\-get\-path\fR
+Display the base path for \fBixo\fR, then exit.
+.IP \fB\-r\fR\ \fB\-\-recursive\fR
+Match \fINAME\fR and all timers nested underneath \fINAME\fR.
+.IP \fB\-s\fR\ \fB\-\-start\fR
+Start all timers specified by \fINAME\fR.
+.IP \fB\-t\fR\ \fB\-\-stop\fR
+Stop all timers specified by \fINAME\fR.
+.IP \fB\-x\fR\ \fB\-\-remove\fR
+Remove all timers specified by \fINAME\fR.
+.IP \fB\-X\fR\ \fB\-\-remove\-force
+Remove protection against removing all timers recursively.
+.IP \fIDURATION\fR
+A string of characters which can alternate between \fIVALUE\fRs and \fIUNIT\fRs.
+.IP \fINAME\fR
+The name of the timer to act upon. If \fB\-r\fR is set, this will also match all nested timers. If \fB\-r\fR is set and \fINAME\fR is excluded, all timers will be matched.
+.IP \fIUNIT\fR
+The unit of time of which a \fIVALUE\fR is representative. See section UNITS for accepted variants.
+.IP \fIVALUE\fR
+The quantity of a \fIUNIT\fR by which to adjust a timer.
+.SH STATUS
+.IP \fB<BLANK>\fR
+Extinct. The timer no longer exists.
+.IP \fBS\fR
+Started. The timer is currently running.
+.IP \fBT\fR
+Stopped. The timer is not currently running.
+.SH ACTION
+.IP \fB<BLANK>\fR
+Ignored. No action taken.
+.IP \fBA\fR
+Adjusted. The command adjusted the duration of the timer.
+.IP \fBS\fR
+Started. The command started a stopped or new timer.
+.IP \fBT\fR
+Stopped. The command stoppped a started timer.
+.SH TIME
+The time is displayed in D:HH:mm:ss.fffffffff format.
+.SH UNITS
+.IP \fBd\fR
+Days.
+.IP \fBh\fR
+Hours.
+.IP \fBm\fR
+Minutes.
+.IP \fBs\fR
+Seconds.

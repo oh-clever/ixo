@@ -1,0 +1,190 @@
+function __ixo() {
+	CURRENT=${COMP_WORDS[COMP_CWORD]}
+	PREVIOUS=${COMP_WORDS[COMP_CWORD-1]}
+
+	ADJUST=
+	LIST=
+	LIST_NAMES_ONLY=
+	LICENSE=
+	GET_PATH=
+	RECURSIVE=
+	START=
+	STOP=
+	REMOVE=
+	REMOVE_FORCE=
+
+	LASTARG=
+
+	FIRST=1
+	for ARG in ${COMP_WORDS[*]}; do
+		if [ $FIRST ]; then
+			FIRST=
+			continue
+		fi
+
+		case "${ARG:0:2}" in
+			--)
+				ARG="${1:2}"
+
+				case "$ARG" in
+					adjust)
+						ADJUST=1
+						LASTARG="-a"
+						;;
+					get-path)
+						GETPATH=1
+						LASTARG="-p"
+						;;
+					license)
+						LICENSE=1
+						LASTARG="--license"
+						;;
+					list)
+						LIST=1
+						LASTARG="-l"
+						;;
+					list-names-only)
+						LIST_NAMES_ONLY=1
+						LIST=1
+						LASTARG="-L"
+						;;
+					recursive)
+						RECURSIVE=1
+						LASTARG="-r"
+						;;
+					remove)
+						REMOVE=1
+						LASTARG="-x"
+						;;
+					remove-force)
+						REMOVE_FORCE=1
+						LASTARG="-X"
+						;;
+					start)
+						START=1
+						LASTARG="-s"
+						;;
+					stop)
+						STOP=1
+						LASTARG="-t"
+						;;
+					*)
+						LASTARG="$ARG"
+						;;
+				esac
+				;;
+			-*)
+				CLUSTER="${ARG:1}"
+				IDX=0
+
+				while [ $IDX -lt ${#CLUSTER} ]; do
+					ARG="${CLUSTER:$IDX:1}"
+
+					case "$ARG" in
+						a)
+							ADJUST=1
+							LASTARG="-a"
+							;;
+						l)
+							LIST=1
+							LASTARG="-l"
+							;;
+						L)
+							LIST_NAMES_ONLY=1
+							LIST=1
+							LASTARG="-L"
+							;;
+						p)
+							GETPATH=1
+							LASTARG="-p"
+							;;
+						r)
+							RECURSIVE=1
+							LASTARG="-r"
+							;;
+						s)
+							START=1
+							LASTARG="-s"
+							;;
+						t)
+							STOP=1
+							LASTARG="-t"
+							;;
+						x)
+							REMOVE=1
+							LASTARG="-x"
+							;;
+						X)
+							REMOVE_FORCE=1
+							LASTARG="-X"
+							;;
+						*)
+							LASTARG="$ARG"
+							;;
+					esac
+
+					IDX="$(("$IDX" + 1))"
+				done
+				;;
+			*)
+				LASTARG="$ARG"
+				;;
+		esac
+	done
+
+	WORDS=()
+	if ! [ $ADJUST ]; then
+		WORDS+=( -a --adjust )
+	fi
+
+	if ! [ $LIST ]; then
+		WORDS+=( -l --list )
+	fi
+
+	if ! [ $LIST_NAMES_ONLY ]; then
+		WORDS+=( -L --list-names-only )
+	fi
+
+	if ! [ $LICENSE ]; then
+		WORDS+=( --license )
+	fi
+
+	if ! [ $LICENSE ]; then
+		WORDS+=( -p --get-path )
+	fi
+
+	if ! [ $RECURSIVE ]; then
+		WORDS+=( -r --recursive )
+	fi
+
+	if ! [ $START ]; then
+		WORDS+=( -s --start )
+	fi
+
+	if ! [ $STOP ]; then
+		WORDS+=( -t --stop )
+	fi
+
+	if ! [ $REMOVE ]; then
+		WORDS+=( -x --remove )
+	fi
+
+	if ! [ $REMOVE_FORCE ]; then
+		WORDS+=( -X --remove-force )
+	fi
+
+	# there is no need for timer suggestions if there are no args
+	if [ $LASTARG ]; then
+		for TIMER in $(ixo -Lr); do
+			WORDS+=( "$TIMER" )
+		done
+	fi
+
+	if [ "$LASTARG" == -a ]; then
+		WORDS=()
+	fi
+
+	COMPREPLY=( $(compgen -W "${WORDS[*]}" -- $CURRENT) )
+}
+
+complete -F "__ixo" ixo
